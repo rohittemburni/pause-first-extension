@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Pause First · Settings &amp; dashboard</title>
+<link rel="stylesheet" href="styles.css">
+<style>
+  body{padding:32px 20px}
+  main{max-width:860px;margin:0 auto}
+  header{display:flex;align-items:center;gap:12px;margin-bottom:8px}
+  header img{width:36px;height:36px}
+  header h1{margin:0;font-size:22px}
+  .sub{color:var(--muted);margin:0 0 24px}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  @media (max-width:720px){.grid{grid-template-columns:1fr}}
+  .panel{background:#fff;border:1px solid var(--line);border-radius:16px;padding:18px 20px}
+  .panel h2{margin-top:0}
+  .tags{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px;padding:0;list-style:none}
+  .tags li{display:flex;align-items:center;gap:6px;background:var(--soft);border-radius:999px;padding:4px 6px 4px 12px;font-size:13px}
+  .tags li button{border:0;background:transparent;cursor:pointer;color:var(--muted);font-size:15px;line-height:1;padding:0 4px}
+  .tags li button:hover{color:var(--warn)}
+  form.add{display:flex;gap:8px}
+  form.add input{flex:1;min-width:0}
+  .setting{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:8px 0;border-top:1px solid var(--line)}
+  .setting:first-of-type{border-top:0}
+  .setting small{display:block;color:var(--muted)}
+  .setting input[type=number]{width:72px}
+  .kpis{grid-template-columns:repeat(4,1fr)}
+  .bars{height:140px}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th,td{text-align:left;padding:7px 6px;border-top:1px solid var(--line);vertical-align:top}
+  th{color:var(--muted);font-weight:600;font-size:12px;border-top:0}
+  td.num,th.num{text-align:right;font-variant-numeric:tabular-nums}
+  .meter{height:6px;background:var(--soft);border-radius:3px;overflow:hidden;margin-top:4px}
+  .meter i{display:block;height:100%;background:var(--accent)}
+  .met-y{color:var(--accent)} .met-n{color:var(--warn)} .met-u{color:var(--muted)}
+  .saved{color:var(--accent);font-size:12px;opacity:0;transition:opacity .2s}
+  .saved.show{opacity:1}
+  .scroll{max-height:360px;overflow:auto}
+</style>
+</head>
+<body>
+<main>
+  <header><img src="icons/icon128.png" alt=""><h1>Pause First</h1><span class="saved" id="saved">Saved</span></header>
+  <p class="sub">A half-second pause before the scroll. No blocking: just a question, a timer and an honest check-in.</p>
+
+  <div class="grid">
+    <section class="panel">
+      <h2>Sites to pause on</h2>
+      <ul class="tags" id="sites"></ul>
+      <form class="add" id="add-site"><input type="text" placeholder="e.g. news.ycombinator.com" aria-label="Add site"><button class="btn primary">Add</button></form>
+    </section>
+
+    <section class="panel">
+      <h2>Session tags</h2>
+      <ul class="tags" id="tags"></ul>
+      <form class="add" id="add-tag"><input type="text" placeholder="e.g. side project" maxlength="24" aria-label="Add tag"><button class="btn primary">Add</button></form>
+    </section>
+
+    <section class="panel">
+      <h2>Timer presets (minutes)</h2>
+      <ul class="tags" id="durations"></ul>
+      <form class="add" id="add-dur"><input type="number" min="1" max="600" placeholder="minutes" aria-label="Add preset"><button class="btn primary">Add</button></form>
+    </section>
+
+    <section class="panel">
+      <h2>Behaviour</h2>
+      <label class="setting"><span>Floating timer on the page<small>Double-click it to shrink. Otherwise the timer lives only in the toolbar badge.</small></span>
+        <input type="checkbox" id="floating"></label>
+      <label class="setting"><span>"Continue without a timer" lasts<small>Minutes before the site asks again.</small></span>
+        <input type="number" id="grace" min="1" max="720"></label>
+    </section>
+  </div>
+
+  <h2 style="margin-top:28px">Last 30 days</h2>
+  <div class="kpis">
+    <div class="kpi"><div class="v" id="k-sessions">0</div><div class="l">sessions</div></div>
+    <div class="kpi"><div class="v" id="k-time">0m</div><div class="l">focused time</div></div>
+    <div class="kpi"><div class="v" id="k-met">–</div><div class="l">intent met</div></div>
+    <div class="kpi"><div class="v" id="k-avg">0m</div><div class="l">avg session</div></div>
+  </div>
+  <div class="bars" id="bars"></div>
+
+  <div class="grid" style="margin-top:16px">
+    <section class="panel"><h2>By tag</h2><table id="by-tag"></table></section>
+    <section class="panel"><h2>By site</h2><table id="by-site"></table></section>
+  </div>
+
+  <section class="panel" style="margin-top:16px">
+    <h2>Recent sessions</h2>
+    <div class="scroll"><table id="recent"></table></div>
+    <p style="margin:14px 0 0;display:flex;gap:8px">
+      <button class="btn small" id="export">Export CSV</button>
+      <button class="btn small danger" id="clear">Clear history</button>
+    </p>
+  </section>
+</main>
+<script src="lib.js"></script>
+<script src="options.js"></script>
+</body>
+</html>
