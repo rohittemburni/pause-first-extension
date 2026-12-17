@@ -19,6 +19,10 @@
   .tags li{display:flex;align-items:center;gap:6px;background:var(--soft);border-radius:999px;padding:4px 6px 4px 12px;font-size:13px}
   .tags li button{border:0;background:transparent;cursor:pointer;color:var(--muted);font-size:15px;line-height:1;padding:0 4px}
   .tags li button:hover{color:var(--warn)}
+  .tags li.noaccess{background:#f6e3d6}
+  .tags li button.grant{font-size:11px;color:var(--warn);text-decoration:underline;padding:0 2px}
+  .setting input[type=range]{width:120px;accent-color:var(--accent)}
+  .setting output{font-size:12px;color:var(--muted);min-width:34px;text-align:right}
   form.add{display:flex;gap:8px}
   form.add input{flex:1;min-width:0}
   .setting{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:8px 0;border-top:1px solid var(--line)}
@@ -65,8 +69,10 @@
 
     <section class="panel">
       <h2>Behaviour</h2>
-      <label class="setting"><span>Floating timer on the page<small>Double-click it to shrink. Otherwise the timer lives only in the toolbar badge.</small></span>
+      <label class="setting"><span>Timer on the page<small>A small countdown pill, or a large overlay in stopwatch mode. When off, the timer shows only on the toolbar badge.</small></span>
         <input type="checkbox" id="floating"></label>
+      <label class="setting"><span>Stopwatch overlay opacity<small>The big stopwatch shown on the page. It turns fully visible when you hover it.</small></span>
+        <span style="display:flex;align-items:center;gap:6px"><input type="range" id="opacity" min="20" max="100" step="5"><output id="opacity-val"></output></span></label>
       <label class="setting"><span>"Continue without a timer" lasts<small>Minutes before the site asks again.</small></span>
         <input type="number" id="grace" min="1" max="720"></label>
     </section>

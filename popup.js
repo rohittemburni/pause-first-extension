@@ -21,10 +21,18 @@ async function renderSite(settings) {
     ? `<div class="site"><span>Pausing on <b>${esc(match)}</b></span><button class="btn small" id="toggle">Stop pausing</button></div>`
     : `<div class="site"><span><b>${esc(host)}</b></span><button class="btn small primary" id="toggle">Pause on this site</button></div>`;
   document.getElementById("toggle").onclick = async () => {
-    const sites = match ? settings.sites.filter((s) => s !== match) : [...settings.sites, host];
-    await chrome.storage.local.set({ settings: { ...settings, sites } });
-    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-    if (!match) chrome.tabs.reload(tab.id);
+    if (match) {
+      await chrome.storage.local.set({ settings: { ...settings, sites: settings.sites.filter((s) => s !== match) } });
+      return render();
+    }
+    // Ask for access to this site while we still have the click's user
+    // gesture. The popup may close when Chrome shows the prompt, so save the
+    // site first; the background injects the script once access is granted.
+    const granted = chrome.permissions.request({ origins: [`*://*.${host}/*`] });
+    await chrome.storage.local.set({ settings: { ...settings, sites: [...settings.sites, host] } });
+    if (!(await granted)) {
+      await chrome.storage.local.set({ settings });
+    }
     render();
   };
 }

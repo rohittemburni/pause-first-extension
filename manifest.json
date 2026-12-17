@@ -2,18 +2,18 @@
   "manifest_version": 3,
   "name": "Pause First – Intentional Browsing Timer",
   "short_name": "Pause First",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "A gentle pause before distracting sites: set an intention, pick a focus timer, and check in when time is up.",
-  "permissions": ["storage", "alarms", "tabs", "notifications"],
-  "host_permissions": ["<all_urls>"],
-  "background": { "service_worker": "background.js" },
-  "content_scripts": [
-    {
-      "matches": ["http://*/*", "https://*/*"],
-      "js": ["content.js"],
-      "run_at": "document_start"
-    }
+  "permissions": ["storage", "alarms", "notifications", "scripting", "activeTab"],
+  "host_permissions": [
+    "*://*.youtube.com/*",
+    "*://*.instagram.com/*",
+    "*://*.x.com/*",
+    "*://*.reddit.com/*",
+    "*://*.tiktok.com/*"
   ],
+  "optional_host_permissions": ["*://*/*"],
+  "background": { "service_worker": "background.js" },
   "action": {
     "default_popup": "popup.html",
     "default_title": "Pause First",

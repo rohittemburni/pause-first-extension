@@ -10,6 +10,7 @@ const DEFAULT_SETTINGS = {
   durations: [5, 10, 15, 25],
   tags: ["work", "research", "learning", "break"],
   floatingTimer: true,
+  overlayOpacity: 50, // stopwatch overlay opacity, percent
   skipGraceMin: 15
 };
 const HISTORY_DAYS = 60;
@@ -212,10 +213,33 @@ chrome.notifications.onClicked.addListener(async (id) => {
   chrome.notifications.clear(id);
 });
 
+// The content script is registered only for listed sites that the user has
+// granted access to (the five defaults are granted at install).
+const originFor = (site) => `*://*.${site}/*`;
+let syncChain = Promise.resolve();
+function syncContentScripts() {
+  syncChain = syncChain.then(async () => {
+    const { settings } = await getAll();
+    const matches = [];
+    for (const site of settings.sites) {
+      if (await chrome.permissions.contains({ origins: [originFor(site)] })) matches.push(originFor(site));
+    }
+    const existing = await chrome.scripting.getRegisteredContentScripts({ ids: ["pf-sites"] });
+    if (existing.length) await chrome.scripting.unregisterContentScripts({ ids: ["pf-sites"] });
+    if (matches.length) {
+      await chrome.scripting.registerContentScripts([
+        { id: "pf-sites", matches, js: ["content.js"], runAt: "document_start", persistAcrossSessions: true }
+      ]);
+    }
+  }).catch((e) => console.warn("Pause First: could not register content script", e));
+  return syncChain;
+}
+
 async function ensureSetup() {
   const { settings } = await chrome.storage.local.get("settings");
   if (!settings) await chrome.storage.local.set({ settings: DEFAULT_SETTINGS });
   chrome.alarms.create("tick", { periodInMinutes: 1 });
+  await syncContentScripts();
   await updateBadge();
 }
 
@@ -223,4 +247,15 @@ chrome.runtime.onInstalled.addListener(ensureSetup);
 chrome.runtime.onStartup.addListener(ensureSetup);
 chrome.storage.onChanged.addListener((changes) => {
   if (changes.active) updateBadge();
+  if (changes.settings) syncContentScripts();
 });
+chrome.permissions.onAdded.addListener(async (perm) => {
+  await syncContentScripts();
+  // Start working right away in tabs already open on the newly granted sites.
+  if (!perm.origins || !perm.origins.length) return;
+  const tabs = await chrome.tabs.query({ url: perm.origins });
+  for (const t of tabs) {
+    chrome.scripting.executeScript({ target: { tabId: t.id }, files: ["content.js"] }).catch(() => {});
+  }
+});
+chrome.permissions.onRemoved.addListener(syncContentScripts);

@@ -1,7 +1,8 @@
 // Pause First — content script. Runs on every http(s) page, but only shows UI
 // on sites the user listed (the background decides which domain matches).
 (() => {
-  if (window.top !== window) return;
+  if (window.top !== window || window.__pauseFirstLoaded) return;
+  window.__pauseFirstLoaded = true;
 
   let hostEl = null; // element holding our shadow root
   let root = null;
@@ -148,6 +149,19 @@
     .pill button{background:rgba(255,255,255,.14);border:0;color:#fff;border-radius:999px;padding:5px 10px;font-size:12px;cursor:pointer}
     .pill button:hover{background:rgba(255,255,255,.26)}
     .pill.min .txt,.pill.min .done{display:none}
+    .sw{position:fixed;pointer-events:auto;min-width:220px;padding:14px 18px 12px;border-radius:18px;
+      background:rgba(20,28,25,.88);color:#fff;box-shadow:0 12px 40px rgba(0,0,0,.35);cursor:grab;user-select:none;
+      transition:opacity .2s ease;animation:fade .3s ease-out;touch-action:none}
+    .sw:hover,.sw.dragging{opacity:1 !important}
+    .sw.dragging{cursor:grabbing;transition:none}
+    .sw .top{display:flex;align-items:center;gap:8px;font-size:12px;opacity:.75;max-width:300px}
+    .sw .top span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    .sw .big{font-size:56px;line-height:1.05;font-weight:650;font-variant-numeric:tabular-nums;letter-spacing:-.02em;margin:4px 0 8px}
+    .sw .btns{display:flex;gap:6px}
+    .sw button{background:rgba(255,255,255,.14);border:0;color:#fff;border-radius:999px;padding:5px 12px;font-size:12px;cursor:pointer}
+    .sw button:hover{background:rgba(255,255,255,.26)}
+    .sw.min .big{font-size:28px;margin:2px 0 0}
+    .sw.min .btns,.sw.min .top{display:none}
   `;
 
   // ---------- intention prompt ----------
@@ -271,6 +285,68 @@
     );
   }
 
+  // ---------- stopwatch overlay (stopwatch mode) ----------
+  async function showStopwatchOverlay() {
+    ensureHost();
+    clearUI();
+    mode = "pill";
+    const s = state.active;
+    const opacity = Math.min(100, Math.max(20, Number(state.settings.overlayOpacity) || 50)) / 100;
+    const { overlayPos } = await chrome.storage.local.get("overlayPos").catch(() => ({}));
+    if (mode !== "pill" || state.active !== s) return; // state changed while loading
+    root.innerHTML = `<style>${STYLE}</style>
+      <div class="sw" style="opacity:${opacity}" title="Drag to move · double-click to shrink">
+        <div class="top"><span class="dot"></span><span>${esc(s.intention || state.domain)}${s.tag ? " · " + esc(s.tag) : ""}</span></div>
+        <div class="big"></div>
+        <div class="btns"><button class="done">Done</button><button class="hide">Shrink</button></div>
+      </div>`;
+    const sw = root.querySelector(".sw");
+    const big = root.querySelector(".big");
+    const place = (x, y) => {
+      const r = sw.getBoundingClientRect();
+      x = Math.min(Math.max(8, x), innerWidth - r.width - 8);
+      y = Math.min(Math.max(8, y), innerHeight - r.height - 8);
+      sw.style.left = x + "px";
+      sw.style.top = y + "px";
+      return { x, y };
+    };
+    const tick = () => (big.textContent = fmtClock(Date.now() - s.start));
+    tick();
+    pillTimer = setInterval(tick, 1000);
+    const r0 = sw.getBoundingClientRect();
+    place(overlayPos ? overlayPos.x : innerWidth - r0.width - 24, overlayPos ? overlayPos.y : 24);
+
+    // Drag anywhere on the card except its buttons; remember the position.
+    sw.addEventListener("pointerdown", (e) => {
+      if (e.target.closest("button")) return;
+      const r = sw.getBoundingClientRect();
+      const dx = e.clientX - r.left, dy = e.clientY - r.top;
+      sw.setPointerCapture(e.pointerId);
+      sw.classList.add("dragging");
+      const move = (ev) => place(ev.clientX - dx, ev.clientY - dy);
+      const up = () => {
+        sw.classList.remove("dragging");
+        sw.removeEventListener("pointermove", move);
+        const r2 = sw.getBoundingClientRect();
+        chrome.storage.local.set({ overlayPos: { x: r2.left, y: r2.top } }).catch(() => {});
+      };
+      sw.addEventListener("pointermove", move);
+      sw.addEventListener("pointerup", up, { once: true });
+      sw.addEventListener("pointercancel", up, { once: true });
+    });
+    const toggleMin = () => {
+      sw.classList.toggle("min");
+      const r = sw.getBoundingClientRect();
+      place(r.left, r.top);
+    };
+    sw.addEventListener("dblclick", toggleMin);
+    root.querySelector(".hide").addEventListener("click", toggleMin);
+    root.querySelector(".done").addEventListener("click", () => {
+      state.active = { ...s };
+      showCheckin();
+    });
+  }
+
   // ---------- floating timer pill ----------
   function showPill() {
     ensureHost();
@@ -312,8 +388,10 @@
       else return; // keep the open modal as is
     }
     if (s.active) {
-      if (s.settings.floatingTimer) showPill();
-      else clearUI();
+      if (!s.settings.floatingTimer) clearUI();
+      else if (!s.active.end) {
+        if (mode !== "pill" || !root.querySelector(".sw")) showStopwatchOverlay();
+      } else showPill();
     } else if (s.pass) {
       clearUI();
     } else {

@@ -5,8 +5,11 @@ const DEFAULTS = {
   durations: [5, 10, 15, 25],
   tags: [],
   floatingTimer: true,
+  overlayOpacity: 50,
   skipGraceMin: 15
 };
+const originFor = (site) => `*://*.${site}/*`;
+let granted = {}; // site -> has host permission
 let settings = { ...DEFAULTS };
 let history = [];
 
@@ -43,12 +46,45 @@ function list(elId, items, label, onRemove) {
   el.querySelectorAll("button[data-i]").forEach((b) => (b.onclick = () => onRemove(Number(b.dataset.i))));
 }
 
+async function refreshGranted() {
+  granted = {};
+  for (const site of settings.sites) granted[site] = await chrome.permissions.contains({ origins: [originFor(site)] });
+}
+
+function renderSites() {
+  const el = document.getElementById("sites");
+  el.innerHTML = settings.sites.length
+    ? settings.sites
+        .map(
+          (x, i) => `<li class="${granted[x] === false ? "noaccess" : ""}">${esc(x)}${
+            granted[x] === false ? ` <button class="grant" data-g="${i}" title="Chrome hasn't given access to this site yet">Allow access</button>` : ""
+          }<button data-i="${i}" aria-label="Remove ${esc(x)}">×</button></li>`
+        )
+        .join("")
+    : `<li style="background:transparent;padding-left:0;color:var(--muted)">None yet</li>`;
+  el.querySelectorAll("button[data-i]").forEach(
+    (b) => (b.onclick = () => save({ sites: settings.sites.filter((_, j) => j !== Number(b.dataset.i)) }))
+  );
+  el.querySelectorAll("button[data-g]").forEach(
+    (b) =>
+      (b.onclick = async () => {
+        const site = settings.sites[Number(b.dataset.g)];
+        if (await chrome.permissions.request({ origins: [originFor(site)] })) {
+          granted[site] = true;
+          renderSites();
+        }
+      })
+  );
+}
+
 function renderSettings() {
-  list("sites", settings.sites, (x) => x, (i) => save({ sites: settings.sites.filter((_, j) => j !== i) }));
+  renderSites();
   list("tags", settings.tags, (x) => x, (i) => save({ tags: settings.tags.filter((_, j) => j !== i) }));
   list("durations", settings.durations, (x) => x + " min", (i) => save({ durations: settings.durations.filter((_, j) => j !== i) }));
   document.getElementById("floating").checked = !!settings.floatingTimer;
   document.getElementById("grace").value = settings.skipGraceMin;
+  document.getElementById("opacity").value = settings.overlayOpacity;
+  document.getElementById("opacity-val").textContent = settings.overlayOpacity + "%";
 }
 
 function bindAdd(formId, parse, apply) {
@@ -63,7 +99,13 @@ function bindAdd(formId, parse, apply) {
   });
 }
 
-bindAdd("add-site", normalizeSite, (v) => !settings.sites.includes(v) && save({ sites: [...settings.sites, v] }));
+bindAdd("add-site", normalizeSite, async (v) => {
+  if (settings.sites.includes(v)) return;
+  // Called straight from the submit event, so Chrome accepts the request.
+  const ok = await chrome.permissions.request({ origins: [originFor(v)] });
+  granted[v] = ok;
+  if (ok) save({ sites: [...settings.sites, v] });
+});
 bindAdd("add-tag", (v) => v.trim(), (v) => !settings.tags.includes(v) && save({ tags: [...settings.tags, v] }));
 bindAdd(
   "add-dur",
@@ -74,6 +116,10 @@ bindAdd(
   (v) => !settings.durations.includes(v) && save({ durations: [...settings.durations, v].sort((a, b) => a - b) })
 );
 document.getElementById("floating").addEventListener("change", (e) => save({ floatingTimer: e.target.checked }));
+document.getElementById("opacity").addEventListener("input", (e) => {
+  document.getElementById("opacity-val").textContent = e.target.value + "%";
+});
+document.getElementById("opacity").addEventListener("change", (e) => save({ overlayOpacity: Number(e.target.value) }));
 document.getElementById("grace").addEventListener("change", (e) => {
   const n = Math.min(720, Math.max(1, Math.round(Number(e.target.value)) || 15));
   save({ skipGraceMin: n });
@@ -139,6 +185,7 @@ document.getElementById("clear").addEventListener("click", async () => {
   const data = await get(["settings", "history"]);
   settings = { ...DEFAULTS, ...(data.settings || {}) };
   history = data.history || [];
+  await refreshGranted();
   renderSettings();
   renderDashboard();
 })();
